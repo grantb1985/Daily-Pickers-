@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   COMING_SOON,
+  PRICE_SLIDER_MAX,
+  huntStatus,
+  savedMarketValue,
+  ebaySoldUrl,
+  marketCallout,
   DAYS,
   closenessLabel,
   money,
   priceEmoji,
   priceRank,
+  proximityPercent,
   scorePriceGuess,
   sleeperRank,
 } from "./data.js";
@@ -17,8 +23,10 @@ import {
   loadState,
   saveState,
   shelfHas,
+  toManualShelfItem,
   toShelfItem,
 } from "./storage.js";
+import { assetUrl } from "./assets.js";
 
 function arrangedShelfItems(shelf) {
   const items = [...shelf.items];
@@ -28,68 +36,36 @@ function arrangedShelfItems(shelf) {
 
 function LogoMark() {
   return (
-    <svg className="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="#1E4A38" />
-      <g fill="#F3C14A">
-        <circle cx="32" cy="32" r="23" />
-      </g>
-      <circle cx="32" cy="32" r="17.5" fill="#FFF6E4" />
-      <path d="M21 18.5h15.5L46 28v17.5H21z" fill="#C4513A" />
-      <circle cx="36.5" cy="25.5" r="2.3" fill="#FFF6E4" />
-      <path d="M25 33h12M25 38h8" stroke="#FFF6E4" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="41" cy="41" r="7.2" fill="none" stroke="#1E4A38" strokeWidth="3" />
-      <path d="M46.2 46.2 53 53" stroke="#1E4A38" strokeWidth="3.2" strokeLinecap="round" />
-    </svg>
+    <img
+      className="logo-mark vintage-emblem"
+      src={assetUrl("/images/icon-logo.png")}
+      width="52"
+      height="52"
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+    />
   );
 }
 
+const GAME_EMBLEMS = {
+  price: assetUrl("/images/icon-price-guess.png"),
+  sleeper: assetUrl("/images/icon-sleeper.png"),
+  era: assetUrl("/images/icon-era-match.png"),
+  repro: assetUrl("/images/icon-real-repro.png"),
+};
+
 function GameArt({ kind }) {
-  if (kind === "price") {
-    return (
-      <svg className="game-art" viewBox="0 0 88 88" aria-hidden="true">
-        <circle cx="44" cy="44" r="40" fill="#F6D2C4" />
-        <path d="M24 22h28l14 14v32H24z" fill="#FFF6E4" />
-        <circle cx="52" cy="32" r="3.4" fill="#C4513A" />
-        <path d="M32 48h24M32 56h16" stroke="#C4513A" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="58" cy="60" r="12" fill="none" stroke="#1E4A38" strokeWidth="4" />
-        <path d="M67 69l9 9" stroke="#1E4A38" strokeWidth="4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (kind === "sleeper") {
-    return (
-      <svg className="game-art" viewBox="0 0 88 88" aria-hidden="true">
-        <circle cx="44" cy="44" r="40" fill="#F8E7B0" />
-        <rect x="16" y="52" width="56" height="10" rx="2" fill="#8A5A32" />
-        <rect x="20" y="30" width="16" height="22" rx="3" fill="#FFF6E4" />
-        <rect x="40" y="26" width="14" height="26" rx="3" fill="#C4513A" />
-        <rect x="58" y="34" width="12" height="18" rx="3" fill="#1E4A38" />
-        <path d="M42 22h10l3 4v4H39v-4z" fill="#F3C14A" />
-      </svg>
-    );
-  }
-  if (kind === "era") {
-    return (
-      <svg className="game-art" viewBox="0 0 88 88" aria-hidden="true">
-        <circle cx="44" cy="44" r="40" fill="#D5EBE3" />
-        <rect x="22" y="24" width="44" height="40" rx="6" fill="#FFF6E4" />
-        <path d="M22 36h44" stroke="#2F6F62" strokeWidth="3" />
-        <circle cx="32" cy="30" r="2" fill="#2F6F62" />
-        <circle cx="56" cy="30" r="2" fill="#2F6F62" />
-        <text x="44" y="56" textAnchor="middle" fontSize="14" fontWeight="700" fill="#2F6F62">
-          70s
-        </text>
-      </svg>
-    );
-  }
   return (
-    <svg className="game-art" viewBox="0 0 88 88" aria-hidden="true">
-      <circle cx="44" cy="44" r="40" fill="#E4D7F0" />
-      <rect x="20" y="28" width="22" height="30" rx="4" fill="#FFF6E4" />
-      <rect x="46" y="28" width="22" height="30" rx="4" fill="#5C4A86" />
-      <path d="M26 40h10M26 46h8" stroke="#5C4A86" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M52 40h10M52 46h8" stroke="#F6F0E4" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
+    <img
+      className="game-art vintage-emblem"
+      src={GAME_EMBLEMS[kind] || GAME_EMBLEMS.repro}
+      width="80"
+      height="80"
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+    />
   );
 }
 
@@ -127,6 +103,7 @@ export default function App() {
   const [dayOffset, setDayOffset] = useState(0);
   const [toast, setToast] = useState("");
   const [shelfFilter, setShelfFilter] = useState("all");
+  const [shelfEditor, setShelfEditor] = useState(null);
 
   const playDate = dateForOffset(dayOffset);
   const day = DAYS[dayOffset];
@@ -170,17 +147,18 @@ export default function App() {
     setToast(shelfHas(state.shelf, item) ? "Removed from Hunt Shelf" : "Saved to Hunt Shelf");
   }
 
-  function markFound(id) {
+  function markFound(id, status) {
     setState((prev) => ({
       ...prev,
       shelf: prev.shelf.map((item) =>
         item.id === id
           ? {
               ...item,
-              found: !item.found,
-              foundDate: !item.found ? dateForOffset(0) : null,
+              found: status === "found",
+              alreadyHave: status === "owned",
+              foundDate: status === "found" ? (item.found && item.foundDate ? item.foundDate : dateForOffset(0)) : null,
             }
-          : item
+          : item,
       ),
     }));
   }
@@ -193,9 +171,35 @@ export default function App() {
     setToast("Removed from Hunt Shelf");
   }
 
+  function saveManualItem(form) {
+    setState((prev) => {
+      if (form.id) {
+        return {
+          ...prev,
+          shelf: prev.shelf.map((item) =>
+            item.id === form.id
+              ? {
+                  ...item,
+                  title: form.title.trim(),
+                  marketValue: Math.max(0, Number(form.marketValue) || 0),
+                  soldRange: form.marketValue ? money(Number(form.marketValue) || 0) : "—",
+                  lookFor: form.lookFor.trim() || item.lookFor,
+                  found: form.status === "found",
+                  alreadyHave: form.status === "owned",
+                  foundDate: form.status === "found" ? item.foundDate || dateForOffset(0) : null,
+                }
+              : item,
+          ),
+        };
+      }
+      return { ...prev, shelf: [toManualShelfItem(form), ...prev.shelf] };
+    });
+    setShelfEditor(null);
+    setToast(form.id ? "Hunt Shelf card updated" : "Added to Hunt Shelf");
+  }
+
   const filteredShelf = useMemo(() => {
-    if (shelfFilter === "hunting") return state.shelf.filter((item) => !item.found);
-    if (shelfFilter === "found") return state.shelf.filter((item) => item.found);
+    if (shelfFilter !== "all") return state.shelf.filter((item) => huntStatus(item) === shelfFilter);
     return state.shelf;
   }, [state.shelf, shelfFilter]);
 
@@ -279,6 +283,8 @@ export default function App() {
             setFilter={setShelfFilter}
             onFound={markFound}
             onRemove={removeShelf}
+            onAdd={() => setShelfEditor({ mode: "add" })}
+            onEdit={(item) => setShelfEditor({ mode: "edit", item })}
           />
         )}
         {tab === "pro" && (
@@ -291,6 +297,13 @@ export default function App() {
           />
         )}
       </main>
+      {shelfEditor && (
+        <ShelfEditor
+          initial={shelfEditor.item}
+          onClose={() => setShelfEditor(null)}
+          onSave={saveManualItem}
+        />
+      )}
       <Toast message={toast} />
     </div>
   );
@@ -300,7 +313,7 @@ function Hub({ dayOffset, setDayOffset, playDate, day, dayResult, onPrice, onSle
   return (
     <section className="hub">
       <div className="day-switch" role="tablist" aria-label="Daily sets">
-        {[0, 1, 2].map((offset) => {
+        {DAYS.map((_, offset) => {
           const iso = dateForOffset(offset);
           return (
             <button
@@ -318,7 +331,7 @@ function Hub({ dayOffset, setDayOffset, playDate, day, dayResult, onPrice, onSle
       <div className="hub-intro">
         <p className="eyebrow">{formatLongDate(playDate)}</p>
         <h2>{day.theme}</h2>
-        <p>Two short rounds. Guess the sold price, then spot the sleeper on the shelf.</p>
+        <p>Two short rounds. Guess the current market value, then spot the sleeper on the shelf.</p>
       </div>
 
       <div className="game-grid">
@@ -327,10 +340,10 @@ function Hub({ dayOffset, setDayOffset, playDate, day, dayResult, onPrice, onSle
           <GameArt kind="price" />
           <p className="game-kicker">Game 1 · 5 items</p>
           <h3>Price Guess</h3>
-          <p>Study the photo and clues, lock in a sold-price guess, then learn the tell.</p>
+          <p>Guess Current Market Value: what would this item sell for online today?</p>
           {dayResult.price?.completed ? (
             <p className="score-line">
-              Done · {dayResult.price.score} / 500 · {priceRank(dayResult.price.score)}
+              Done · {dayResult.price.score} / 750 max · {priceRank(dayResult.price.score)}
             </p>
           ) : (
             <p className="score-line muted">Not played yet</p>
@@ -345,7 +358,7 @@ function Hub({ dayOffset, setDayOffset, playDate, day, dayResult, onPrice, onSle
           <GameArt kind="sleeper" />
           <p className="game-kicker">Game 2 · 3 shelves</p>
           <h3>Pick the Sleeper</h3>
-          <p>Four finds on a shelf. Three are everyday. One is the $100+ hidden sleeper.</p>
+          <p>Three shelves, from a yard sale to an estate sale. Each one gets tougher.</p>
           {dayResult.sleeper?.completed ? (
             <p className="score-line">
               Done · {dayResult.sleeper.score} / 300 · {sleeperRank(dayResult.sleeper.score)}
@@ -382,18 +395,10 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
   const item = items[index];
   const points = revealed ? scorePriceGuess(Number(guess), item.sold) : 0;
   const total = results.reduce((sum, row) => sum + row.points, 0);
-  const gauge = revealed ? Math.max(8, points) : 0;
+  const gauge = revealed ? proximityPercent(Number(guess), item.sold) : 0;
 
-  function press(key) {
-    if (revealed) return;
-    if (key === "⌫") {
-      setGuess((prev) => (prev.length <= 1 ? "0" : prev.slice(0, -1)));
-      return;
-    }
-    setGuess((prev) => {
-      const next = prev === "0" ? key : `${prev}${key}`;
-      return next.slice(0, 5);
-    });
+  function nudge(delta) {
+    setGuess(String(Math.max(0, Math.min(PRICE_SLIDER_MAX, (Number(guess) || 0) + delta))));
   }
 
   function lockIn() {
@@ -403,6 +408,9 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
     setGuess(String(value));
     setResults((prev) => [...prev.filter((entry) => entry.id !== item.id), row]);
     setRevealed(true);
+    window.setTimeout(() => {
+      document.querySelector(".reveal-panel")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, 40);
   }
 
   function next() {
@@ -433,14 +441,15 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
       "Daily Picker",
       `Price Guess · ${formatLongDate(playDate)}`,
       rows.map((row) => priceEmoji(row.points)).join(""),
-      `${score} / 500`,
+      `${score} / 750 max`,
     ].join("\n");
     return (
       <section className="summary-card tone-terra">
         <p className="eyebrow">Price Guess complete</p>
-        <h2>{score} / 500</h2>
+        <h2>{score} / 750 max</h2>
         <div className="rank-badge">{priceRank(score)}</div>
         <p className="emoji-row">{rows.map((row) => priceEmoji(row.points)).join(" ")}</p>
+        <p className="scoring-legend">{"Exact +150 · ≤$5 +100 · ≤$10 +75 · ≤$20 +50 · ≤$35 +25 · >$35 +0"}</p>
         <p>Streak updates when you finish a game on a calendar day.</p>
         <div className="summary-actions">
           <button className="primary" onClick={() => onShare(share)}>
@@ -477,21 +486,25 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
           {revealed && <div className="sold-stamp">SOLD!</div>}
         </div>
         <h2>{item.name}</h2>
-        <ul className="clues">
-          {item.clues.map((clue) => (
-            <li key={clue}>{clue}</li>
-          ))}
-        </ul>
+        {!revealed && (
+          <ul className="clues">
+            {item.clues.map((clue) => (
+              <li key={clue}>{clue}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {!revealed ? (
         <div className="register">
-          <label htmlFor="guess-input">Your sold-price guess</label>
+          <label htmlFor="guess-input" className="market-prompt">Guess Current Market Value</label>
+          <p className="market-help">What does this item sell for online today?</p>
           <div className="guess-readout">
             <span>$</span>
             <input
               id="guess-input"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={guess}
               onChange={(event) => setGuess(event.target.value.replace(/[^\d]/g, "").slice(0, 5) || "0")}
             />
@@ -500,24 +513,15 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
             className="slider"
             type="range"
             min="1"
-            max="400"
-            value={Math.min(400, Math.max(1, Number(guess) || 1))}
+            max={PRICE_SLIDER_MAX}
+            value={Math.min(PRICE_SLIDER_MAX, Math.max(1, Number(guess) || 1))}
             onChange={(event) => setGuess(event.target.value)}
+            aria-label="Price slider"
           />
           <div className="quick-adjust">
             {[-10, -5, 5, 10].map((delta) => (
-              <button
-                key={delta}
-                onClick={() => setGuess(String(Math.max(0, (Number(guess) || 0) + delta)))}
-              >
-                {delta > 0 ? `+${delta}` : delta}
-              </button>
-            ))}
-          </div>
-          <div className="keypad">
-            {["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "⌫"].map((key) => (
-              <button key={key} onClick={() => press(key)}>
-                {key}
+              <button key={delta} type="button" onClick={() => nudge(delta)}>
+                {delta > 0 ? `+${delta}` : `−${Math.abs(delta)}`}
               </button>
             ))}
           </div>
@@ -527,17 +531,24 @@ function PriceGuess({ day, playDate, savedIds, existing, onExit, onToggleShelf, 
         </div>
       ) : (
         <div className="reveal-panel">
-          <p className="eyebrow">Actual sold price</p>
-          <p className="sold-price">{money(item.sold)}</p>
-          <div className="gauge" aria-label={`Closeness ${points} points`}>
+          <div className="market-reveal">
+            <span className="score-badge">{closenessLabel(Number(guess), item.sold)} · {points} pts</span>
+            <p className="market-reveal-value">Current Market Value: {money(item.sold)}</p>
+            <p className="market-help">Estimated value · what it sells for online today</p>
+          </div>
+          <div className="gauge" aria-hidden="true">
             <span style={{ width: `${gauge}%` }} />
           </div>
-          <p className="close-line">
-            You guessed {money(Number(guess))} · {closenessLabel(Number(guess), item.sold)} · {points} pts
-          </p>
+          <p className="market-callout">{marketCallout(item.sold)}</p>
+          <p className="close-line">You guessed {money(Number(guess))}</p>
+          <p className="scoring-legend">{"Exact +150 · ≤$5 +100 · ≤$10 +75 · ≤$20 +50 · ≤$35 +25 · >$35 +0"}</p>
           <blockquote>
-            <strong>Picker’s Tip</strong>
-            {item.tip}
+            <strong>History & Collector Notes</strong>
+            {item.history || item.tip}
+          </blockquote>
+          <blockquote className="tell-note">
+            <strong>Identifying tells</strong>
+            {item.lookFor}
           </blockquote>
           <button className={`shelf-toggle ${saved ? "on" : ""}`} onClick={() => onToggleShelf(item)}>
             {saved ? "Saved to Hunt Shelf" : "Save to Hunt Shelf"}
@@ -634,14 +645,12 @@ function SleeperGame({ day, playDate, savedIds, existing, onExit, onToggleShelf,
         <button className="text-btn" onClick={onExit}>
           ← Hub
         </button>
-        <p>
-          Shelf {index + 1} / {shelves.length}
-        </p>
+        <p>Pick the Sleeper</p>
       </div>
       <div className="hub-intro compact">
-        <p className="eyebrow">{shelf.title}</p>
+        <p className="round-badge">{shelf.title}</p>
         <h2>Which one is the sleeper?</h2>
-        <p>Three everyday finds. One $100+ piece hiding in plain sight.</p>
+        <p>{shelf.intro || "Pick the piece with the highest resale value."}</p>
       </div>
       <div className="wood-shelf">
         <div className="shelf-grid">
@@ -661,6 +670,7 @@ function SleeperGame({ day, playDate, savedIds, existing, onExit, onToggleShelf,
                   {revealed ? money(item.sold) : item.tag}
                 </span>
                 <strong>{label}</strong>
+                {item.note ? <span className="shelf-note">{item.note}</span> : null}
               </button>
             );
           })}
@@ -676,11 +686,12 @@ function SleeperGame({ day, playDate, savedIds, existing, onExit, onToggleShelf,
           <p className="close-line">
             {results.find((row) => row.shelfId === shelf.id)?.correct
               ? "You spotted the sleeper · 100 pts"
-              : "That one was everyday · 0 pts"}
+              : "Not the top seller · 0 pts"}
           </p>
           <blockquote>
             <strong>The tell</strong>
             {shelf.tell}
+            {shelf.history ? <p className="sleeper-history"><strong>History & Collector Notes. </strong>{shelf.history}</p> : null}
           </blockquote>
           <div className="save-row">
             {shelf.items.map((item) => {
@@ -705,58 +716,68 @@ function SleeperGame({ day, playDate, savedIds, existing, onExit, onToggleShelf,
   );
 }
 
-function HuntShelf({ items, total, filter, setFilter, onFound, onRemove }) {
+function HuntShelf({ items, total, filter, setFilter, onFound, onRemove, onAdd, onEdit }) {
   return (
     <section className="shelf-page">
       <div className="hub-intro">
         <p className="eyebrow">BOLO · Be On The Lookout</p>
         <h2>My Hunt Shelf</h2>
-        <p>Save the tells you learn in a round, then hunt those pieces in the wild.</p>
-      </div>
-      <div className="pro-pill">
-        Pro Preview · This prototype lets you save freely. In the full version, free shelves hold 3 finds and Pro unlocks unlimited Hunt Shelf slots.
+        <p>Your pocket antique guide: track what you're hunting, what you already have, and what you found on the road.</p>
       </div>
       <div className="filter-row">
         {[
           ["all", "All"],
-          ["hunting", "Still Hunting"],
+          ["hunting", "Hunting"],
+          ["owned", "Already Have"],
           ["found", "Found!"],
         ].map(([id, label]) => (
-          <button key={id} className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>
+          <button key={id} className={filter === id ? "active" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label}
           </button>
         ))}
       </div>
+      <div className="shelf-toolbar">
+        <button className="primary add-item" onClick={onAdd}>+ Add Item</button>
+      </div>
+      <div className="pro-pill">
+        Pro Preview · This launch version lets you save freely. Later, free shelves can hold 3 finds and Pro can unlock unlimited Hunt Shelf slots.
+      </div>
       {total === 0 ? (
-        <p className="empty">Your shelf is empty. Save a find from either daily game.</p>
+        <p className="empty">Your shelf is empty. Save a find from either daily game, or add one yourself.</p>
       ) : items.length === 0 ? (
-        <p className="empty">No cards in this filter yet.</p>
+        <p className="empty">No cards in this category yet.</p>
       ) : (
         <div className="collector-shelf">
           <div className="field-guide">
             {items.map((item) => (
-              <article key={item.id} className={`guide-card ${item.found ? "found" : ""}`}>
+              <article key={item.id} className={"guide-card" + (item.found ? " found" : "")}>
+                <div className="guide-market">
+                  <span>Current Market Value</span>
+                  <strong>{savedMarketValue(item)}</strong>
+                </div>
                 <img src={item.image} alt={item.title} />
                 <div>
-                  <p className="game-kicker">{item.source}</p>
                   <h3>{item.title}</h3>
                   <p className="look-for">
                     <strong>What to Look For</strong>
                     {item.lookFor}
                   </p>
-                  <p className="price-compare">
-                    Thrift find {item.thriftPrice} · Sold {item.soldRange}
-                  </p>
-                  <div className="guide-actions">
-                    <button className={`found-btn ${item.found ? "on" : ""}`} onClick={() => onFound(item.id)}>
-                      {item.found ? `Found in the Wild! · ${item.foundDate}` : "Found in the Wild!"}
-                    </button>
-                    <button className="text-btn" onClick={() => onRemove(item.id)}>
-                      Remove
-                    </button>
+                </div>
+                <div className="guide-bottom">
+                  <div className="hunt-status" role="group" aria-label={"Status for " + item.title}>
+                    {[["hunting", "Hunting"], ["owned", "Already Have"], ["found", "Found!"]].map(([status, label]) => (
+                      <button key={status} className={huntStatus(item) === status ? "active" : ""} aria-pressed={huntStatus(item) === status} onClick={() => onFound(item.id, status)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="guide-links">
+                    <a href={ebaySoldUrl(item.title)} target="_blank" rel="noopener noreferrer">Check live eBay solds ↗</a>
+                    {item.found && item.foundDate && <span>Found {item.foundDate}</span>}
+                    <button className="text-btn" onClick={() => onEdit(item)}>Edit</button>
+                    <button className="text-btn" onClick={() => onRemove(item.id)}>Remove</button>
                   </div>
                 </div>
-                {item.found && <div className="found-stamp">FOUND IN THE WILD!</div>}
               </article>
             ))}
           </div>
@@ -767,13 +788,72 @@ function HuntShelf({ items, total, filter, setFilter, onFound, onRemove }) {
   );
 }
 
+function ShelfEditor({ initial, onClose, onSave }) {
+  const [title, setTitle] = useState(initial?.title || "");
+  const [marketValue, setMarketValue] = useState(initial?.marketValue != null ? String(initial.marketValue) : "");
+  const [status, setStatus] = useState(initial ? (initial.found ? "found" : initial.alreadyHave ? "owned" : "hunting") : "hunting");
+  const [lookFor, setLookFor] = useState(initial?.lookFor || "");
+
+  function submit(event) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    onSave({
+      id: initial?.id,
+      title,
+      marketValue,
+      status,
+      lookFor,
+    });
+  }
+
+  return (
+    <div className="sheet-backdrop" role="presentation" onClick={onClose}>
+      <form className="sheet" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <p className="eyebrow">{initial ? "Edit shelf card" : "Add a road find"}</p>
+        <h2>{initial ? "Update this card" : "Add Item"}</h2>
+        <label>
+          Item name
+          <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={80} />
+        </label>
+        <label>
+          Estimated market value
+          <input
+            inputMode="numeric"
+            value={marketValue}
+            onChange={(event) => setMarketValue(event.target.value.replace(/[^\d]/g, "").slice(0, 5))}
+            placeholder="0"
+          />
+        </label>
+        <fieldset>
+          <legend>Status</legend>
+          <div className="hunt-status">
+            {[["hunting", "Hunting"], ["owned", "Already Have"], ["found", "Found!"]].map(([id, label]) => (
+              <button key={id} type="button" className={status === id ? "active" : ""} onClick={() => setStatus(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label>
+          What to look for
+          <textarea value={lookFor} onChange={(event) => setLookFor(event.target.value)} rows={2} maxLength={280} />
+        </label>
+        <div className="sheet-actions">
+          <button className="ghost" type="button" onClick={onClose}>Cancel</button>
+          <button className="primary" type="submit">{initial ? "Save changes" : "Save to Hunt Shelf"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function ProPreview({ waitlist, onWaitlist }) {
   return (
     <section className="pro-page">
       <div className="hub-intro">
         <p className="eyebrow">Daily Picker Pro</p>
         <h2>Keep the hunt going</h2>
-        <p>A quiet preview of the full picker kit. No checkout in this prototype.</p>
+        <p>A quiet preview of the full picker kit. No checkout in this launch version.</p>
       </div>
       <div className="price-ticket">
         <p>$2.99 / month</p>
@@ -786,7 +866,7 @@ function ProPreview({ waitlist, onWaitlist }) {
         </li>
         <li>
           <strong>Full Past Archive</strong>
-          Replay every daily set, not just today and two archive days.
+          Replay every daily set, not just today and the recent archive.
         </li>
         <li>
           <strong>Themed Packs</strong>

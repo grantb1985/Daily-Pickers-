@@ -1,12 +1,13 @@
 {
   "name": "daily-picker",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4173",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4173"
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "check": "node scripts/check-content.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

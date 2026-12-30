@@ -1,6 +1,5 @@
-const BASE = import.meta.env.BASE_URL.endsWith("/")
-  ? import.meta.env.BASE_URL
-  : `${import.meta.env.BASE_URL}/`;
+const rawBase = import.meta.env.BASE_URL || "./";
+const BASE = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 
 export function assetUrl(path) {
   if (!path || /^(https?:|data:|blob:)/i.test(path)) return path;
